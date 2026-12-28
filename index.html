@@ -98,7 +98,7 @@ select{font:inherit;color:var(--ink);background:rgba(255,255,255,.04);border:1px
 .navb{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 8px;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:2px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
 .navb svg{color:var(--accent);margin-bottom:2px}
 .navb .sub{font-size:12px}
-#vMeteor,#vWheel,#vBackup{max-width:640px;margin:0 auto}
+#vMeteor,#vWheel,#vGoals,#vBackup{max-width:640px;margin:0 auto}
 #cloud::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#7fc8b2;margin-right:6px}
 #cloud.warn::before{background:#e8a14f}
 .st{font-size:14px;margin:20px 0 6px;color:var(--accent);font-weight:500;letter-spacing:.1em}
@@ -107,6 +107,15 @@ select{font:inherit;color:var(--ink);background:rgba(255,255,255,.04);border:1px
 .navi .t{display:none;color:var(--ink)}
 @media (min-width:640px){.navi .t{display:inline}}
 @media (max-width:420px){.brand{font-size:14px;letter-spacing:.12em}}
+.gi{display:flex;align-items:center;gap:10px;padding:9px 0;border-top:1px solid var(--line)}
+.gi .gtx{flex:1;word-break:break-word}
+.gi.done .gtx{text-decoration:line-through;color:var(--mute)}
+.gk{width:24px;height:24px;border-radius:8px;border:1.5px solid var(--mute);background:transparent;color:var(--btnt);cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center;flex:0 0 auto}
+.gi.done .gk{background:var(--accent);border-color:var(--accent)}
+.pbar{height:6px;border-radius:3px;background:rgba(255,255,255,.08);margin:8px 0}
+.pbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
+.dh2{font-size:16px;font-weight:normal;margin:14px 2px 10px;display:flex;align-items:center;gap:8px}
+@media (max-width:460px){.brand{display:none}}
 .hl,.hr{display:contents}
 #vWrite{max-width:640px;margin:0 auto}
 @media (min-width:900px){
@@ -156,6 +165,7 @@ main{max-width:1040px}
 <div class="navi" id="nav">
 <button data-v="meteor" title="流星雨預測" aria-label="流星雨預測"><svg width="18" height="18" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M21 4 7 18"/><path d="M17 4 5 16" opacity=".5"/><circle cx="21" cy="4" r="2" fill="currentColor"/><path d="M13 21l1.2-2.4L16.6 17.4 14.2 16.2 13 13.8 11.8 16.2 9.4 17.4l2.4 1.2z" fill="currentColor" stroke="none"/></svg><span class="t">流星雨</span></button>
 <button data-v="wheel" title="月相輪盤" aria-label="月相輪盤"><svg width="18" height="18" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="13" cy="13" r="10"/><circle cx="13" cy="13" r="5.5" opacity=".5"/><circle cx="20" cy="9" r="1.8" fill="currentColor" stroke="none"/><circle cx="7" cy="15" r="1.8" fill="currentColor" stroke="none"/><circle cx="14" cy="20" r="1.8" fill="currentColor" stroke="none"/></svg><span class="t">月相輪盤</span></button>
+<button data-v="goals" title="今年目標" aria-label="今年目標"><svg width="18" height="18" viewBox="0 0 26 26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3v20"/><path d="M6 4h13l-3.5 4.5L19 13H6"/></svg><span class="t">目標</span></button>
 </div>
 <div class="brand">月光日記</div>
 <div class="top"><button class="btn ghost" id="cloud" title="備份" aria-label="備份"></button><button class="btn ghost" id="relock">鎖定</button></div>
@@ -193,8 +203,9 @@ main{max-width:1040px}
 </div>
 
 <div id="vBackup" class="hidden"><section class="card" id="settings"></section></div>
+<div id="vGoals" class="hidden"><section class="card" id="goals"></section></div>
 <div id="vMeteor" class="hidden"><section class="card" id="ms"></section></div>
-<div id="vWheel" class="hidden"><section class="card" id="wheel"></section></div>
+<div id="vWheel" class="hidden"><section class="card" id="wheel"></section><section id="wsel"></section></div>
 
 <div id="vWrite" class="hidden">
 <section class="card">
@@ -398,7 +409,7 @@ function needBk(){var l=ls("md-lastbk");return !l||(Date.now()-Date.parse(l))/86
 async function exportFile(){
   var ids={},photos={};entries.forEach(function(e){(e.photos||[]).forEach(function(i){ids[i]=1})});
   for(var id in ids){try{photos[id]=dec.decode(await assets.get(id))}catch(e){}}
-  var data={app:"moon-journal",v:1,meta:vault.meta,data:await encJ(entries),photos:photos};
+  var data={app:"moon-journal",v:1,meta:vault.meta,data:await encJ(entries),goals:await encJ(goals),photos:photos};
   var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
   a.download="moon-journal-backup-"+today()+".json";document.body.appendChild(a);a.click();a.remove();
   setTimeout(function(){URL.revokeObjectURL(a.href)},5000);
@@ -411,7 +422,8 @@ async function importFile(){
     try{arr=await decJ(bk.data)}catch(e){mm.textContent="這個備份用的是另一把密鑰或另一本日記，無法直接合併。請到登入畫面選「用備份檔還原」。";return}
     var ph=bk.photos||{},n=0;for(var id in ph)await putPhoto(id,ph[id]);
     arr.forEach(function(e){var i=entries.findIndex(function(x){return x.id===e.id});if(i<0){entries.push(e);n++}else if((e.updatedAt||0)>(entries[i].updatedAt||0)){entries[i]=e;n++}});
-    saveLocal();render();mm.textContent="已合併 "+n+" 篇日記。";
+    var gn=0;if(bk.goals){try{gn=mergeGoals(await decJ(bk.goals));saveGoals()}catch(e){}}
+    saveLocal();render();updSum();mm.textContent="已合併 "+n+" 篇日記、"+gn+" 個新目標。";
   }catch(e){mm.textContent="這不是月光日記的備份檔"}
 }
 $("addp").classList.remove("hidden");$("wb").classList.remove("hidden");
@@ -421,6 +433,64 @@ $("rf").onchange=async function(){
   try{var bk=JSON.parse(await f.text());if(!bk.meta||!bk.data)throw 0;RF=bk;$("p2").classList.add("hidden");lmsg("已選擇備份檔。請輸入日記本帳號（自己取名）和備份當時的密鑰，再按進入。")}
   catch(e){RF=null;lmsg("這不是月光日記的備份檔")}
 };
+/* ---- goals ---- */
+var goals={u:0,y:{}},gYear=new Date().getFullYear(),gEdit=null,wSel=null;
+function goalsKey(){return "md3:"+vault.id+":goals"}
+function saveGoalsLocal(){if(vault&&DEK)encJ(goals).then(function(t){ls(goalsKey(),t)}).catch(function(){})}
+function pushGoals(){if(!col||!synced)return;encJ(goals).then(function(c){return col.doc("goals").set({u:goals.u,d:c})}).catch(function(){})}
+function saveGoals(){goals.u=Date.now();saveGoalsLocal();pushGoals();updSum()}
+async function loadLocalGoals(){var t=ls(goalsKey());if(!t)return{u:0,y:{}};try{var g=await decJ(t);return g&&g.y?g:{u:0,y:{}}}catch(e){return{u:0,y:{}}}}
+function mergeGoals(g2){
+  var n=0;if(!g2||!g2.y)return 0;
+  Object.keys(g2.y).forEach(function(y){var a=goals.y[y]=goals.y[y]||[];
+    g2.y[y].forEach(function(x){if(!x||!x.id||!x.t)return;var i=a.findIndex(function(z){return z.id===x.id});
+      if(i<0){if(a.length<100){a.push({id:x.id,t:String(x.t).slice(0,100),d:!!x.d});n++}}
+      else if((g2.u||0)>(goals.u||0)){a[i]={id:x.id,t:String(x.t).slice(0,100),d:!!x.d}}})});
+  return n;
+}
+function goalsText(){
+  var ys=Object.keys(goals.y).filter(function(y){return goals.y[y].length}).sort();if(!ys.length)return"";
+  return "\n\n========\n"+ys.map(function(y){return "【"+y+" 年目標】\n"+goals.y[y].map(function(x){return (x.d?"[v] ":"[ ] ")+x.t}).join("\n")}).join("\n\n");
+}
+function gid(){return "g"+Date.now().toString(36)+Math.random().toString(36).slice(2,6)}
+function renderGoals(){
+  var ys=String(gYear),L=goals.y[ys]||[],done=L.filter(function(x){return x.d}).length,cy=new Date().getFullYear();
+  var h='<div class="calh"><button class="link" data-gy="-1" aria-label="前一年">‹</button><strong>'+gYear+' 年目標</strong><button class="link" data-gy="1" aria-label="後一年">›</button></div>'
+  +'<div class="sub" style="text-align:center">已完成 '+done+' / '+L.length+'（每年上限 100 個）</div>'
+  +'<div class="pbar"><i style="width:'+(L.length?Math.round(done/L.length*100):0)+'%"></i></div>'
+  +(gYear!==cy?'<div style="text-align:center"><button class="link" data-g="now">回到 '+cy+' 年</button></div>':"")
+  +'<div class="row" style="margin:12px 0 4px"><input type="text" id="gt" maxlength="100" placeholder="新增一個 '+gYear+' 年的目標" style="margin:0;flex:1;min-width:0"><button class="btn" data-g="add">新增</button></div><div class="sub" id="gmsg" style="min-height:22px"></div>';
+  h+=L.length?L.map(function(x){
+    if(x.id===gEdit)return '<div class="gi"><input type="text" id="ge" maxlength="100" value="'+esc(x.t)+'" style="margin:0;flex:1;min-width:0"><button class="link" data-g="save">儲存</button><button class="link" data-g="cancel">取消</button></div>';
+    return '<div class="gi'+(x.d?" done":"")+'"><button class="gk" data-g="tog" data-id="'+esc(x.id)+'" aria-label="切換完成">'+(x.d?'<svg width="14" height="14" viewBox="0 0 14 14"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>':"")+'</button><span class="gtx">'+esc(x.t)+'</span><button class="link" data-g="edit" data-id="'+esc(x.id)+'">編輯</button><button class="link" data-g="del" data-id="'+esc(x.id)+'">刪除</button></div>'}).join("")
+    :'<p class="empty">'+gYear+' 年還沒有目標，在上面寫下第一個吧。</p>';
+  $("goals").innerHTML=h;
+}
+function addGoal(){
+  var t=$("gt").value.trim(),ys=String(gYear),L=goals.y[ys]=goals.y[ys]||[];if(!t)return;
+  if(L.length>=100){$("gmsg").textContent="這一年已經有 100 個目標，是上限了。";return}
+  L.push({id:gid(),t:t.slice(0,100),d:false});saveGoals();renderGoals();$("gt").focus();
+}
+function saveEdit(){var t=$("ge").value.trim(),L=goals.y[String(gYear)]||[],x=L.find(function(z){return z.id===gEdit});if(x&&t){x.t=t.slice(0,100);saveGoals()}gEdit=null;renderGoals()}
+$("goals").onclick=function(ev){
+  var b=ev.target.closest("button");if(!b)return;
+  if(b.dataset.gy){var y=gYear+(+b.dataset.gy);if(y>=2000&&y<=2100){gYear=y;gEdit=null;renderGoals()}return}
+  var k=b.dataset.g,id=b.dataset.id,L=goals.y[String(gYear)]||[],i=L.findIndex(function(z){return z.id===id});
+  if(k==="add")addGoal();
+  else if(k==="now"){gYear=new Date().getFullYear();gEdit=null;renderGoals()}
+  else if(k==="tog"&&i>=0){L[i].d=!L[i].d;saveGoals();renderGoals()}
+  else if(k==="edit"&&i>=0){gEdit=id;renderGoals();var e=$("ge");if(e){e.focus();e.select()}}
+  else if(k==="save")saveEdit();
+  else if(k==="cancel"){gEdit=null;renderGoals()}
+  else if(k==="del"&&i>=0){if(b.dataset.ok){L.splice(i,1);saveGoals();renderGoals()}else{b.dataset.ok=1;b.textContent="確認刪除"}}
+};
+$("goals").onkeydown=function(ev){if(ev.key==="Enter"){if(ev.target.id==="gt")addGoal();else if(ev.target.id==="ge")saveEdit()}};
+function renderWSel(){
+  var el=$("wsel");if(!wSel){el.innerHTML="";return}
+  var q=wSel.split("-"),m=phase(wSel),list=entries.filter(function(e){return e.date===wSel}).sort(function(a,b){return (b.updatedAt||0)-(a.updatedAt||0)});
+  el.innerHTML='<h2 class="dh2">'+moonSVG(m[2],24)+' <span>'+(+q[1])+' 月 '+(+q[2])+' 日・'+m[1]+'</span><button class="link" data-wc="1" style="margin-left:auto">收起</button></h2>'+(list.length?list.map(cardHtml).join(""):'<p class="empty">這天沒有日記</p>');
+  hydrate(el);
+}
 /* ---- sync ---- */
 function pushEntry(e){if(!col||!synced)return;encJ(e).then(function(c){return col.doc(e.id).set({u:e.updatedAt||0,d:c})}).catch(function(){})}
 function delRemote(id){if(col&&synced)col.doc(id).delete().catch(function(){})}
@@ -432,6 +502,7 @@ async function onSnap(sn){
   var remote={};sn.docs.forEach(function(x){remote[x.id]=x.data()});
   for(var id in remote){
     if(id==="meta")continue;
+    if(id==="goals"){var rg=remote.goals;if((rg.u||0)>(goals.u||0)){try{goals=await decJ(rg.d);saveGoalsLocal();if(!$("vGoals").classList.contains("hidden"))renderGoals()}catch(e){}}continue}
     var r=remote[id],i=entries.findIndex(function(e){return e.id===id});
     if(i<0||(r.u||0)>(entries[i].updatedAt||0)){
       try{var ent=await decJ(r.d);if(i<0)entries.push(ent);else entries[i]=ent}catch(e){}
@@ -441,6 +512,7 @@ async function onSnap(sn){
     synced=true;
     entries=entries.filter(function(e){return !(seen[e.id]&&!remote[e.id])});
     entries.forEach(function(e){var r=remote[e.id];if(!r||(r.u||0)<(e.updatedAt||0))pushEntry(e)});
+    if(goals.u&&(!remote.goals||(remote.goals.u||0)<goals.u))pushGoals();
     seen={};Object.keys(remote).forEach(function(k){seen[k]=1});
   }
   saveLocal();cloudLabel();if(unlocked)render();
@@ -474,7 +546,9 @@ async function doLogin(){
     vault={name:name,id:vid,meta:meta};ls("md3-last",name);ls("md3:"+vid+":meta",JSON.stringify(meta));
     col=mcol;
     if(col&&remoteOk&&!rm)col.doc("meta").set(meta).catch(function(){});
-    if(restoring){entries=restored;var ph0=RF.photos||{};for(var pid in ph0)await putPhoto(pid,ph0[pid]);RF=null}else entries=await loadLocalEntries();saveLocal();
+    var rgo=null;
+    if(restoring){entries=restored;var ph0=RF.photos||{};for(var pid in ph0)await putPhoto(pid,ph0[pid]);if(RF.goals){try{rgo=await decJ(RF.goals)}catch(e){}}RF=null}else entries=await loadLocalEntries();
+    goals=(rgo&&rgo.y)?rgo:await loadLocalGoals();saveLocal();if(rgo)saveGoals();
     lmsg("");$("p1").value="";$("p2").value="";$("p2").classList.add("hidden");
     try{navigator.storage.persist()}catch(e){}
     unlocked=true;$("lock").classList.add("hidden");$("app").classList.remove("hidden");
@@ -486,7 +560,7 @@ async function doLogin(){
 }
 function lockApp(sw){
   unlocked=false;if(unsub){try{unsub()}catch(e){}unsub=null}
-  DEK=null;vault=null;col=null;synced=false;entries=[];seen={};
+  DEK=null;vault=null;col=null;synced=false;entries=[];seen={};goals={u:0,y:{}};wSel=null;gEdit=null;
   Object.keys(PC).forEach(function(k){try{URL.revokeObjectURL(PC[k])}catch(e){}});PC={};
   resetForm();$("app").classList.add("hidden");$("lock").classList.remove("hidden");
   $("p1").value="";$("p2").value="";$("p2").classList.add("hidden");lmsg("");
@@ -505,9 +579,9 @@ async function mailBackup(plain){
   if(plain){
     body=entries.slice().sort(function(a,b){return a.date<b.date?-1:1}).map(function(e){
       var em=emoOf(e).map(function(k){var m=emoInfo(k);return m?m[1]:""}).filter(Boolean).join("、");
-      return "【"+e.date+"】"+(e.title||"無題")+(e.weather?"\n天氣："+(e.city||"")+" "+e.weather:"")+(em?"\n心情："+em:"")+"\n"+e.body}).join("\n\n————\n\n");
+      return "【"+e.date+"】"+(e.title||"無題")+(e.weather?"\n天氣："+(e.city||"")+" "+e.weather:"")+(em?"\n心情："+em:"")+"\n"+e.body}).join("\n\n————\n\n")+goalsText();
   }else{
-    body="（月光日記加密備份。還原：月光日記 → 右上角「僅存本機」→ 匯入日記文字，貼上下面 MJ1: 開頭的整段，再輸入當時的密鑰。不含照片。）\n\nMJ1:"+JSON.stringify({meta:vault.meta,data:await encJ(entries)});
+    body="（月光日記加密備份。還原：月光日記 → 右上角「僅存本機」→ 匯入日記文字，貼上下面 MJ1: 開頭的整段，再輸入當時的密鑰。不含照片。）\n\nMJ1:"+JSON.stringify({meta:vault.meta,data:await encJ(entries),goals:await encJ(goals)});
   }
   $("dtw").classList.remove("hidden");$("dt").value=body;
   var copied=false;try{await navigator.clipboard.writeText(body);copied=true}catch(e){}
@@ -518,12 +592,19 @@ async function mailBackup(plain){
   mm.textContent="已嘗試開啟你的郵件程式。"+(short?"":(copied?"內容已複製，請在信件裡貼上。":"內容沒有自動複製，請從下方文字框全選複製。"))+"沒有跳出的話，請從下方文字框複製，自己寄給自己。這個程式無法自動寄信。";
 }
 /* ---- settings ---- */
+function updSum(){
+  var e=$("bsum");if(!e)return;
+  var ph={},cm={},gc=0,ys=Object.keys(goals.y).filter(function(y){return goals.y[y].length});
+  entries.forEach(function(x){(x.photos||[]).forEach(function(i){ph[i]=1});if(x.cm)Object.keys(x.cm).forEach(function(k){cm[k]=1})});
+  ys.forEach(function(y){gc+=goals.y[y].length});
+  e.textContent="備份檔會包含：日記 "+entries.length+" 篇、照片 "+Object.keys(ph).length+" 張、年度目標 "+gc+" 個"+(ys.length?"（"+ys.sort().join("、")+" 年）":"")+"、已用在日記上的自訂心情 "+Object.keys(cm).length+" 個。";
+}
 function renderSettings(){
   if(!vault)return;
   $("settings").innerHTML='<h2 class="wt">連接備份</h2>'
   +'<div class="sub">日記本帳號：<b>'+esc(vault.name)+'</b>・<span id="sst"></span></div>'
   +'<div class="sub" style="margin:6px 0">日記文字和照片都用你的密鑰加密後，只存在這台裝置的瀏覽器裡，沒有上傳到任何伺服器。清除瀏覽器資料、換網址或換裝置，這裡的日記就會看不到，所以請定期備份（超過 14 天沒備份時，右上角的圓點會變橘色）。</div>'
-  +'<div class="sub" id="lbk">上次下載備份：'+esc(ls("md-lastbk")||"還沒有")+'</div>'
+  +'<div class="sub" id="lbk">上次下載備份：'+esc(ls("md-lastbk")||"還沒有")+'</div>'+'<div class="sub" id="bsum" style="margin-top:4px"></div>'
   +'<h3 class="st">備份到檔案</h3>'
   +'<div class="sub" style="margin-bottom:8px">下載一個備份檔（含照片），放到雲端硬碟、傳給自己或存在電腦裡。</div>'
   +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="dl">下載備份檔（含照片）</button></div>'
@@ -539,7 +620,7 @@ function renderSettings(){
   +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="switch">切換日記本帳號</button><button class="btn ghost" data-s="key">更改密鑰</button></div>'
   +'<div id="kc" class="hidden" style="margin-top:12px"><input type="password" id="k1" placeholder="新密鑰（至少 6 個字）" autocomplete="new-password"><input type="password" id="k2" placeholder="再輸入一次新密鑰" autocomplete="new-password"><button class="btn" data-s="savekey">儲存新密鑰</button><div class="msg" id="kmsg"></div></div>'
   +'<div class="sub" style="margin-top:14px">忘記密鑰就無法找回日記和照片。</div>';
-  cloudLabel();
+  cloudLabel();updSum();
 }
 $("settings").onclick=async function(ev){
   var b=ev.target.closest("button");if(!b)return;var k=b.dataset.s;
@@ -548,15 +629,15 @@ $("settings").onclick=async function(ev){
   else if(k==="mail-enc"||k==="mail-txt")mailBackup(k==="mail-txt");
   else if(k==="dl")exportFile();
   else if(k==="ul"){$("bf").onchange=importFile;$("bf").click()}
-  else if(k==="exp"){ls("md-lastbk",today());cloudLabel();$("dtw").classList.remove("hidden");$("dt").value=JSON.stringify(entries);$("dt").select();$("dmsg").textContent="已列出所有日記文字（不含照片），全選複製即可。這段文字沒有加密，請妥善保管，用完請清掉。"}
+  else if(k==="exp"){ls("md-lastbk",today());cloudLabel();$("dtw").classList.remove("hidden");$("dt").value=JSON.stringify({entries:entries,goals:goals});$("dt").select();$("dmsg").textContent="已列出所有日記文字（不含照片），全選複製即可。這段文字沒有加密，請妥善保管，用完請清掉。"}
   else if(k==="imp"){$("dtw").classList.remove("hidden");$("dt").value="";$("dmsg").textContent="把匯出的文字貼在上面，再按「匯入貼上的內容」。"}
   else if(k==="doimp"){
     try{var txt=$("dt").value.trim(),mi=txt.indexOf("MJ1:"),arr;
       if(mi>=0){
         try{var bk=JSON.parse(txt.slice(mi+4)),k2=await openMeta($("dk").value,bk.meta),pp=bk.data.split(".");
-          arr=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u8(pp[0])},k2,u8(pp[1]))))}
+          arr=JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u8(pp[0])},k2,u8(pp[1]))));if(bk.goals){var gp=bk.goals.split(".");mergeGoals(JSON.parse(dec.decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:u8(gp[0])},k2,u8(gp[1])))));saveGoals()}}
         catch(x){$("dmsg").textContent="密鑰不對，或這段備份不完整";return}
-      }else arr=JSON.parse(txt);
+      }else{var pj=JSON.parse(txt);if(pj&&pj.entries){arr=pj.entries;if(pj.goals){mergeGoals(pj.goals);saveGoals()}}else arr=pj}
       if(!Array.isArray(arr))throw 0;var cnt=0;
       arr.forEach(function(e){if(!e||!e.id||!e.date)return;e=Object.assign({},e,{photos:[]});var i=entries.findIndex(function(x){return x.id===e.id});
         if(i<0){entries.push(e);cnt++}else if((e.updatedAt||0)>(entries[i].updatedAt||0)){entries[i]=e;cnt++}pushEntry(e)});
@@ -666,7 +747,9 @@ var calY=0,calM=0,selDate="";
 function pad(n){return String(n).padStart(2,"0")}
 function showView(v){
   if(v==="write"){regCE();buildEmos()}
-  ["home","write","meteor","wheel","backup"].forEach(function(n){$("v"+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle("hidden",v!==n)});
+  if(v==="goals")renderGoals();
+  if(v==="backup")updSum();
+  ["home","write","meteor","wheel","backup","goals"].forEach(function(n){$("v"+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle("hidden",v!==n)});
   $("back").classList.toggle("hidden",v==="home");$("nav").classList.toggle("hidden",v!=="home");$("plus").classList.toggle("hidden",v!=="home");
   window.scrollTo(0,0);
 }
@@ -745,13 +828,15 @@ function renderWheel(){
      +'<image href="'+MIMG[i]+'" x="'+(pm[0]-17)+'" y="'+(pm[1]-17)+'" width="34" height="34"/>'
      +'<text x="'+pl[0]+'" y="'+(pl[1]+4)+'" text-anchor="middle" font-size="10" fill="#8d94b8">'+lab[i]+'</text>';
   }
-  var tp=xy(tf,140);g+='<circle cx="'+tp[0]+'" cy="'+tp[1]+'" r="3" fill="#f0d078"/>';
+  var hit="",tp=xy(tf,140);g+='<circle cx="'+tp[0]+'" cy="'+tp[1]+'" r="3" fill="#f0d078"/>';
   pts.forEach(function(x){
     var em=emoOf(x.e),c0=em[0]?emoInfo(em[0]):null,c1=em[1]?emoInfo(em[1]):null,pp=xy(x.f,128-x.k*13),dim=WF&&em.indexOf(WF)<0;
     em.forEach(function(k){cnt[k]=(cnt[k]||0)+1});
-    g+='<circle class="dot" data-d="'+esc(x.e.date)+'" cx="'+pp[0].toFixed(1)+'" cy="'+pp[1].toFixed(1)+'" r="5.5" fill="'+(c0?c0[2]:"#cfd4e8")+'" stroke="'+(c1?c1[2]:"rgba(0,0,0,.35)")+'" stroke-width="'+(c1?2.2:1)+'" opacity="'+(dim?.15:.95)+'"/>';
+    var sl=wSel&&x.e.date===wSel,cx0=pp[0].toFixed(1),cy0=pp[1].toFixed(1);
+    g+='<circle class="dot" data-d="'+esc(x.e.date)+'" cx="'+cx0+'" cy="'+cy0+'" r="'+(sl?8:5.5)+'" fill="'+(c0?c0[2]:"#cfd4e8")+'" stroke="'+(sl?"#fff":(c1?c1[2]:"rgba(0,0,0,.35)"))+'" stroke-width="'+(sl?2.5:(c1?2.2:1))+'" opacity="'+(dim?.15:.95)+'"/>';
+    hit+='<circle class="dot" data-d="'+esc(x.e.date)+'" cx="'+cx0+'" cy="'+cy0+'" r="13" fill="transparent"/>';
   });
-  g+='<text y="5" text-anchor="middle" font-size="13" fill="#8d94b8">'+pts.length+' 篇</text>';
+  g+=hit;g+='<text y="5" text-anchor="middle" font-size="13" fill="#8d94b8">'+pts.length+' 篇</text>';
   var leg=EMO.concat(Object.keys(CE).filter(function(k){return cnt[k]}).map(function(k){return CE[k]})).map(function(m){return '<button class="chip'+(WF===m[0]?" on":"")+((WF&&WF!==m[0])?" dim":"")+'" data-emo="'+m[0]+'" style="--c:'+m[2]+'">'+esc(m[1])+(cnt[m[0]]?" "+cnt[m[0]]:"")+'</button>'}).join("");
   var ins="多寫幾篇日記，這裡就會慢慢看出你的心情和月相的關係。";
   if(entries.length>=3){
@@ -761,17 +846,24 @@ function renderWheel(){
       var bi=0;pc.forEach(function(v,i){if(v>pc[bi])bi=i});
       ins="「"+emoInfo(key)[1]+"」"+(tot?"最常出現在"+PH[bi][1]+"（"+pc[bi]+" / "+tot+" 篇）。":"還沒有紀錄。")+" 這只是你自己記錄的趨勢，供自我觀察。"}
   }
-  $("wheel").innerHTML='<h2 class="wt">月相輪盤</h2><div class="sub">每個點是一篇日記，位置是當天月相，由外往內是最近 6 個月相週期。點圓點看那天，點下方心情篩選。</div>'
+  $("wheel").innerHTML='<h2 class="wt">月相輪盤</h2><div class="sub">每個點是一篇日記，位置是當天月相，由外往內是最近 6 個月相週期。點圓點會在下方直接顯示那天的日記，點下方的心情可以篩選。</div>'
     +'<svg viewBox="-215 -215 430 430" role="img" aria-label="月相輪盤">'+g+'</svg><div class="chips" style="justify-content:center">'+leg+'</div><div class="sub" style="text-align:center">'+ins+'</div>';
 }
 $("wheel").onclick=function(ev){
   var c=ev.target.closest(".dot"),b=ev.target.closest("button");
-  if(c){selDate=c.getAttribute("data-d");var q=selDate.split("-");calY=+q[0];calM=+q[1]-1;showView("home");render();$("cal").scrollIntoView({behavior:"smooth"})}
+  if(c){wSel=c.getAttribute("data-d");renderWheel();renderWSel();$("wsel").scrollIntoView({behavior:"smooth",block:"nearest"})}
   else if(b&&b.dataset.emo){WF=WF===b.dataset.emo?null:b.dataset.emo;renderWheel()}
 };
 function chipsOf(e){return emoOf(e).map(function(k){var m=emoInfo(k);return m?'<span class="chip sm on" style="--c:'+m[2]+'">'+esc(m[1])+'</span>':""}).join("")}
+function cardHtml(e){
+    var ch=chipsOf(e);
+    return '<article class="card entry"><h3><span>'+esc(e.title||"無題")+'</span></h3>'
+    +(e.weather?'<div class="meta">'+esc((e.city||"")+" "+e.weather)+'</div>':"")
+    +(ch?'<div class="chips">'+ch+'</div>':"")
+    +(e.photos&&e.photos.length?'<div class="ph">'+e.photos.map(function(id){return '<img data-pid="'+esc(id)+'" alt="">'}).join("")+'</div>':"")
+    +'<p>'+esc(e.body)+'</p><div class="row"><button class="link" data-ed="'+esc(e.id)+'">編輯</button><button class="link" data-del="'+esc(e.id)+'">刪除</button></div></article>'}
 function render(){
-  regCE();renderHero();renderZodiac();renderMeteor();renderCal();renderWheel();
+  regCE();renderHero();renderZodiac();renderMeteor();renderCal();renderWheel();renderWSel();
   var q=selDate.split("-"),m=phase(selDate),list=entries.filter(function(e){return e.date===selDate});
   $("dh").innerHTML=moonSVG(m[2],26)+" <span>"+(+q[1])+" 月 "+(+q[2])+" 日・"+m[1]+"</span>";
   var el=$("list");
@@ -779,16 +871,10 @@ function render(){
   if(entries.length&&needBk())note+='<div class="card" style="padding:10px 14px"><span class="sub">日記只存在這台裝置的瀏覽器裡，已經超過 14 天沒備份了。請點右上角的「僅存本機」進入備份頁，下載備份檔。</span></div>';
   if(!list.length){el.innerHTML=note+'<p class="empty">這天還沒有日記，按下方「+」寫一篇吧。</p>';return}
   list.sort(function(a,b){return (b.updatedAt||0)-(a.updatedAt||0)});
-  el.innerHTML=note+list.map(function(e){
-    var ch=chipsOf(e);
-    return '<article class="card entry"><h3><span>'+esc(e.title||"無題")+'</span></h3>'
-    +(e.weather?'<div class="meta">'+esc((e.city||"")+" "+e.weather)+'</div>':"")
-    +(ch?'<div class="chips">'+ch+'</div>':"")
-    +(e.photos&&e.photos.length?'<div class="ph">'+e.photos.map(function(id){return '<img data-pid="'+esc(id)+'" alt="">'}).join("")+'</div>':"")
-    +'<p>'+esc(e.body)+'</p><div class="row"><button class="link" data-ed="'+esc(e.id)+'">編輯</button><button class="link" data-del="'+esc(e.id)+'">刪除</button></div></article>'}).join("");
+  el.innerHTML=note+list.map(cardHtml).join("");
   hydrate(el);
 }
-$("list").onclick=function(ev){
+function entryClick(ev){
   var b=ev.target.closest("button");if(!b)return;
   if(b.dataset.ed){
     var e=entries.find(function(x){return x.id===b.dataset.ed});if(!e)return;
@@ -803,7 +889,9 @@ $("list").onclick=function(ev){
       if(editing===id)resetForm();render();
     }else{b.dataset.ok=1;b.textContent="再按一次確認刪除"}
   }
-};
+}
+$("list").onclick=entryClick;
+$("wsel").onclick=function(ev){if(ev.target.closest("[data-wc]")){wSel=null;renderWheel();renderWSel();return}entryClick(ev)};
 $("vn").value=ls("md3-last")||"";renderLock();setTimeout(home,80);
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(function(){});
 </script>
