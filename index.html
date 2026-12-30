@@ -159,7 +159,9 @@ main{max-width:1040px}
 <button class="btn" id="lb">進入</button>
 <div class="sub" id="hint" style="max-width:300px;font-size:12px;margin-top:10px">第一次使用：自己取一個日記本帳號和密鑰就會建立。日記只存在這台裝置的瀏覽器裡，換裝置要用備份檔還原。密鑰忘了就無法找回。</div>
 <button class="link" id="rs" style="margin-top:6px">用備份檔還原（換新裝置時）</button>
-<input type="file" id="rf" accept=".json,application/json" class="hidden">
+<input type="file" id="rf" class="hidden">
+<button class="link" id="rtb" style="margin-top:4px">貼上備份文字還原</button>
+<textarea id="rt" class="hidden" placeholder="貼上 MJ1: 開頭的備份文字" style="width:260px;min-height:90px;margin-top:6px"></textarea>
 </section>
 
 <main id="app" class="hidden">
@@ -409,31 +411,70 @@ async function getWeather(city,ds){
   return{summary:WMO[w.daily.weather_code[0]]||"天氣",low:Math.round(w.daily.temperature_2m_min[0]),high:Math.round(w.daily.temperature_2m_max[0])};
 }
 function needBk(){var l=ls("md-lastbk");return !l||(Date.now()-Date.parse(l))/864e5>14}
-async function exportFile(){
+var BK={file:null,txt:"",mj:"",name:"",ts:0},rmNote="";
+async function buildBackup(){
   var ids={},photos={};entries.forEach(function(e){(e.photos||[]).forEach(function(i){ids[i]=1})});
   for(var id in ids){try{photos[id]=dec.decode(await assets.get(id))}catch(e){}}
-  var data={app:"moon-journal",v:1,meta:vault.meta,data:await encJ(entries),goals:await encJ(goals),photos:photos};
-  var a=document.createElement("a");a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:"application/json"}));
-  a.download="moon-journal-backup-"+today()+".json";document.body.appendChild(a);a.click();a.remove();
-  setTimeout(function(){URL.revokeObjectURL(a.href)},5000);
-  ls("md-lastbk",today());cloudLabel();var l=$("lbk");if(l)l.textContent="上次下載備份："+today()+"。請把檔案存在安全的地方（雲端硬碟、寄給自己的信箱等）。";
+  var d1=await encJ(entries),g1=await encJ(goals);
+  var txt=JSON.stringify({app:"moon-journal",v:1,meta:vault.meta,data:d1,goals:g1,photos:photos});
+  var mj="MJ1:"+JSON.stringify({meta:vault.meta,data:d1,goals:g1});
+  var name="moon-journal-backup-"+today()+".json",file=null;
+  try{file=new File([txt],name,{type:"application/json"})}catch(e){}
+  BK={file:file,txt:txt,mj:mj,name:name,ts:Date.now()};return BK;
+}
+function markBk(){ls("md-lastbk",today());cloudLabel();var l=$("lbk");if(l)l.textContent="上次備份："+today()}
+async function exportFile(){
+  var b=(BK.txt&&Date.now()-BK.ts<60000)?BK:await buildBackup();
+  var url=URL.createObjectURL(new Blob([b.txt],{type:"application/octet-stream"})),a=document.createElement("a");
+  a.href=url;a.download=b.name;document.body.appendChild(a);a.click();a.remove();
+  setTimeout(function(){URL.revokeObjectURL(url)},60000);
+  markBk();var e=$("bkst");if(e)e.textContent="已下載「"+b.name+"」。iPhone 通常在「檔案」App 的「下載項目」裡。請確認檔案真的存在，再保存到安全的地方。";
+}
+async function shareBackup(){
+  var b=(BK.txt&&Date.now()-BK.ts<60000)?BK:await buildBackup(),e=$("bkst");
+  try{
+    if(b.file&&navigator.canShare&&navigator.canShare({files:[b.file]})){
+      await navigator.share({files:[b.file],title:"月光日記備份",text:"月光日記備份檔 "+today()});
+      markBk();if(e)e.textContent="已開啟分享選單。選「Gmail」會把備份檔附在信裡，收件人填你自己的信箱，按送出才算寄出；選「儲存到檔案」也可以。";return;
+    }
+  }catch(x){if(x&&x.name==="AbortError"){if(e)e.textContent="已取消分享。";return}}
+  if(e)e.textContent="這個瀏覽器無法直接分享檔案，改成下載。";
+  exportFile();
+}
+function gmailCompose(){
+  var to=$("me").value.trim(),mm=$("mmsg");
+  if(!/^\S+@\S+\.\S+$/.test(to)){mm.textContent="請先填正確的信箱";return}
+  ls("md-mail",to);
+  var txt=BK.mj||"",copied=false;
+  try{if(txt){navigator.clipboard.writeText(txt);copied=true}}catch(e){}
+  var body="月光日記加密備份 "+today()+"\n\n"+(copied?"完整備份文字已複製到剪貼簿，請在這裡長按貼上。":"備份文字還沒準備好，請回到月光日記重新按一次。")+"\n還原方式：登入畫面 → 貼上備份文字還原 → 輸入備份當時的密鑰。（不含照片）";
+  window.open("https://mail.google.com/mail/?view=cm&fs=1&to="+encodeURIComponent(to)+"&su="+encodeURIComponent("月光日記備份 "+today())+"&body="+encodeURIComponent(body),"_blank");
+  if(copied)markBk();
+  mm.textContent="已開啟 Gmail 寫信畫面。"+(copied?"備份文字已複製，在信的內文長按貼上，":"")+"確認收件人後按送出。網頁無法自動把信寄出。";
 }
 async function importFile(){
-  var f=this.files[0];this.value="";if(!f)return;var mm=$("lbk");
+  var f=this.files[0];if(!f)return;var mm=$("bkst"),t;
+  try{t=await f.text()}catch(e){mm.textContent="讀不到這個檔案，請重新選擇。";return}
+  this.value="";
   try{
-    var bk=JSON.parse(await f.text()),arr;
-    try{arr=await decJ(bk.data)}catch(e){mm.textContent="這個備份用的是另一把密鑰或另一本日記，無法直接合併。請到登入畫面選「用備份檔還原」。";return}
-    var ph=bk.photos||{},n=0;for(var id in ph)await putPhoto(id,ph[id]);
+    var tt=t.trim(),bk=JSON.parse(tt.charAt(0)==="{"?tt:tt.slice(tt.indexOf("MJ1:")+4)),arr;
+    try{arr=await decJ(bk.data)}catch(e){mm.textContent="這個備份用的是另一把密鑰或另一本日記，無法直接合併。請到登入畫面選「用備份檔還原」，並輸入備份當時的密鑰。";return}
+    var ph=bk.photos||{},n=0,gn=0;for(var id in ph)await putPhoto(id,ph[id]);
     arr.forEach(function(e){var i=entries.findIndex(function(x){return x.id===e.id});if(i<0){entries.push(e);n++}else if((e.updatedAt||0)>(entries[i].updatedAt||0)){entries[i]=e;n++}});
-    var gn=0;if(bk.goals){try{gn=mergeGoals(await decJ(bk.goals));saveGoals()}catch(e){}}
-    saveLocal();render();updSum();mm.textContent="已合併 "+n+" 篇日記、"+gn+" 個新目標。";
+    if(bk.goals){try{gn=mergeGoals(await decJ(bk.goals));saveGoals()}catch(e){}}
+    saveLocal();render();updSum();
+    mm.textContent="備份裡有 "+arr.length+" 篇日記，新增 "+n+" 篇（其餘本來就在這台裝置），目標新增 "+gn+" 個。";
   }catch(e){mm.textContent="這不是月光日記的備份檔"}
 }
 $("addp").classList.remove("hidden");$("wb").classList.remove("hidden");
 $("rs").onclick=function(){$("rf").click()};
+$("rtb").onclick=function(){$("rt").classList.toggle("hidden")};
 $("rf").onchange=async function(){
-  var f=this.files[0];this.value="";if(!f)return;
-  try{var bk=JSON.parse(await f.text());if(!bk.meta||!bk.data)throw 0;RF=bk;$("p2").classList.add("hidden");lmsg("已選擇備份檔。請輸入日記本帳號（自己取名）和備份當時的密鑰，再按進入。")}
+  var f=this.files[0];if(!f)return;var t;
+  try{t=await f.text()}catch(e){lmsg("讀不到這個檔案，請重新選擇");return}
+  this.value="";
+  try{var tt=t.trim(),bk=JSON.parse(tt.charAt(0)==="{"?tt:tt.slice(tt.indexOf("MJ1:")+4));if(!bk.meta||!bk.data)throw 0;
+    RF=bk;$("p2").classList.add("hidden");lmsg("已讀取備份檔（"+Math.round(t.length/1024)+" KB）。請輸入日記本帳號（自己取名）和備份當時的密鑰，再按進入。")}
   catch(e){RF=null;lmsg("這不是月光日記的備份檔")}
 };
 /* ---- goals ---- */
@@ -535,6 +576,7 @@ async function doLogin(){
     var rm=null,remoteOk=false,mcol=null;
     if(db){try{mcol=db.collection("vaults/"+vid+"/e");var sn=await tmo(mcol.doc("meta").get(),8000);remoteOk=true;if(sn.exists)rm=sn.data()}catch(e){}}
     var lmeta=null;try{lmeta=JSON.parse(ls("md3:"+vid+":meta")||"null")}catch(e){}
+    if(!RF&&$("rt").value.trim()){try{var rtx=$("rt").value.trim();RF=JSON.parse(rtx.charAt(0)==="{"?rtx:rtx.slice(rtx.indexOf("MJ1:")+4));if(!RF.meta||!RF.data)throw 0}catch(e){RF=null;lmsg("貼上的備份文字不完整，請重新複製整段");return}}
     var meta=rm||lmeta,restoring=false;
     if(RF){if(lmeta){lmsg("這台裝置已經有同名的日記本。請換一個名稱，或直接登入後在設定裡匯入備份檔。");return}meta=RF.meta;restoring=true}
     else if(!meta){
@@ -552,6 +594,7 @@ async function doLogin(){
     var rgo=null;
     if(restoring){entries=restored;var ph0=RF.photos||{};for(var pid in ph0)await putPhoto(pid,ph0[pid]);if(RF.goals){try{rgo=await decJ(RF.goals)}catch(e){}}RF=null}else entries=await loadLocalEntries();
     goals=(rgo&&rgo.y)?rgo:await loadLocalGoals();saveLocal();if(rgo)saveGoals();
+    if(restoring){var gc0=0;Object.keys(goals.y).forEach(function(y){gc0+=goals.y[y].length});rmNote="已從備份還原 "+entries.length+" 篇日記、"+gc0+" 個目標、"+Object.keys(ph0).length+" 張照片。"}
     lmsg("");$("p1").value="";$("p2").value="";$("p2").classList.add("hidden");
     try{navigator.storage.persist()}catch(e){}
     unlocked=true;$("lock").classList.add("hidden");$("app").classList.remove("hidden");
@@ -563,7 +606,7 @@ async function doLogin(){
 }
 function lockApp(sw){
   unlocked=false;if(unsub){try{unsub()}catch(e){}unsub=null}
-  DEK=null;vault=null;col=null;synced=false;entries=[];seen={};goals={u:0,y:{}};wSel=null;gEdit=null;
+  DEK=null;vault=null;col=null;synced=false;entries=[];seen={};goals={u:0,y:{}};wSel=null;gEdit=null;rmNote="";
   Object.keys(PC).forEach(function(k){try{URL.revokeObjectURL(PC[k])}catch(e){}});PC={};
   resetForm();$("app").classList.add("hidden");$("lock").classList.remove("hidden");
   $("p1").value="";$("p2").value="";$("p2").classList.add("hidden");lmsg("");
@@ -610,14 +653,13 @@ function renderSettings(){
   +'<div class="sub" id="lbk">上次下載備份：'+esc(ls("md-lastbk")||"還沒有")+'</div>'+'<div class="sub" id="bsum" style="margin-top:4px"></div>'
   +'<h3 class="st">備份到檔案</h3>'
   +'<div class="sub" style="margin-bottom:8px">下載一個備份檔（含照片），放到雲端硬碟、傳給自己或存在電腦裡。</div>'
-  +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="dl">下載備份檔（含照片）</button></div>'
+  +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="share">分享備份檔</button><button class="btn ghost" data-s="dl">下載備份檔（含照片）</button></div><div class="sub" id="bkst" style="margin-top:6px"></div>'
   +'<h3 class="st">備份到信箱</h3>'
   +'<label for="me">我的信箱</label><input type="text" id="me" placeholder="你的信箱" autocomplete="email" value="'+esc(ls("md-mail")||"")+'">'
-  +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="mail-enc">寄加密備份</button><button class="btn ghost" data-s="mail-txt">寄文字版（可直接閱讀）</button></div>'
-  +'<div class="sub" id="mmsg" style="margin-top:6px">只能幫你開啟郵件程式，不能自動寄出，也不含照片。</div>'
+  +'<div class="sub" style="margin-bottom:8px">網頁沒辦法自己把信寄出去，只能幫你開好信，最後要你自己按送出。手機上最接近「寄檔案」的是第一顆：分享備份檔，選 Gmail 就會附上檔案。</div><div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="share">分享備份檔（選 Gmail 附檔寄出）</button><button class="btn ghost" data-s="gmail">用 Gmail 開信（備份文字貼內文）</button></div><div class="row" style="flex-wrap:wrap;margin-top:8px"><button class="btn ghost" data-s="mail-enc">預設郵件 App（加密文字）</button><button class="btn ghost" data-s="mail-txt">預設郵件 App（可閱讀文字版）</button></div><div class="sub" id="mmsg" style="margin-top:6px">備份不含照片的方式是文字版；要含照片請用「分享備份檔」或下載。</div>'
   +'<h3 class="st">還原與匯入</h3>'
   +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="ul">匯入備份檔</button><button class="btn ghost" data-s="exp">匯出日記文字</button><button class="btn ghost" data-s="imp">匯入日記文字</button></div>'
-  +'<input type="file" id="bf" accept=".json,application/json" class="hidden">'
+  +'<input type="file" id="bf" class="hidden">'
   +'<div id="dtw" class="hidden" style="margin-top:12px"><input type="password" id="dk" placeholder="匯入加密備份時：輸入備份當時的密鑰" autocomplete="off"><textarea id="dt" style="min-height:110px"></textarea><div class="row"><button class="btn" data-s="doimp">匯入貼上的內容</button></div><div class="sub" id="dmsg" style="margin-top:6px"></div></div>'
   +'<h3 class="st">帳號與密鑰</h3>'
   +'<div class="row" style="flex-wrap:wrap"><button class="btn ghost" data-s="switch">切換日記本帳號</button><button class="btn ghost" data-s="key">更改密鑰</button></div>'
@@ -631,6 +673,8 @@ $("settings").onclick=async function(ev){
   else if(k==="key")$("kc").classList.toggle("hidden");
   else if(k==="mail-enc"||k==="mail-txt")mailBackup(k==="mail-txt");
   else if(k==="dl")exportFile();
+  else if(k==="share")shareBackup();
+  else if(k==="gmail")gmailCompose();
   else if(k==="ul"){$("bf").onchange=importFile;$("bf").click()}
   else if(k==="exp"){ls("md-lastbk",today());cloudLabel();$("dtw").classList.remove("hidden");$("dt").value=JSON.stringify({entries:entries,goals:goals});$("dt").select();$("dmsg").textContent="已列出所有日記文字（不含照片），全選複製即可。這段文字沒有加密，請妥善保管，用完請清掉。"}
   else if(k==="imp"){$("dtw").classList.remove("hidden");$("dt").value="";$("dmsg").textContent="把匯出的文字貼在上面，再按「匯入貼上的內容」。"}
@@ -751,7 +795,7 @@ function pad(n){return String(n).padStart(2,"0")}
 function showView(v){
   if(v==="write"){regCE();buildEmos()}
   if(v==="goals")renderGoals();
-  if(v==="backup")updSum();
+  if(v==="backup"){updSum();buildBackup().then(function(b){var e=$("bkst");if(e)e.textContent="備份檔已準備好（"+Math.round(b.txt.length/1024)+" KB）。"}).catch(function(){})}
   ["home","write","meteor","wheel","backup","goals"].forEach(function(n){$("v"+n.charAt(0).toUpperCase()+n.slice(1)).classList.toggle("hidden",v!==n)});
   $("back").classList.toggle("hidden",v==="home");$("nav").classList.toggle("hidden",v!=="home");$("plus").classList.toggle("hidden",v!=="home");
   window.scrollTo(0,0);
@@ -871,6 +915,7 @@ function render(){
   $("dh").innerHTML=moonSVG(m[2],26)+" <span>"+(+q[1])+" 月 "+(+q[2])+" 日・"+m[1]+"</span>";
   var el=$("list");
   var shn=showerMap(+selDate.slice(0,4))[selDate],note=shn?'<div class="card" style="padding:10px 14px"><span class="sub">這晚是「'+shn+'」的極大期，可以看看天空。</span></div>':"";
+  if(rmNote)note+='<div class="card" style="padding:10px 14px"><span class="sub">'+esc(rmNote)+'</span></div>';
   if(entries.length&&needBk())note+='<div class="card" style="padding:10px 14px"><span class="sub">日記只存在這台裝置的瀏覽器裡，已經超過 14 天沒備份了。請點右上角的「僅存本機」進入備份頁，下載備份檔。</span></div>';
   if(!list.length){el.innerHTML=note+'<p class="empty">這天還沒有日記，按下方「+」寫一篇吧。</p>';return}
   list.sort(function(a,b){return (b.updatedAt||0)-(a.updatedAt||0)});
