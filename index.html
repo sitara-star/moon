@@ -2,7 +2,6 @@
 <html lang="zh-Hant">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'">
 <title>月光日記</title>
 <meta name="description" content="月光日記：以月相為主題的私人日記，內容用你的密鑰加密，只存在你的裝置上。">
 <link rel="manifest" href="manifest.json">
@@ -120,6 +119,10 @@ select{font:inherit;color:var(--ink);background:rgba(255,255,255,.04);border:1px
 .pbar i{display:block;height:100%;border-radius:3px;background:var(--accent)}
 .dh2{font-size:16px;font-weight:normal;margin:14px 2px 10px;display:flex;align-items:center;gap:8px}
 @media (max-width:460px){.brand{display:none}}
+input[type=date]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;min-height:42px;line-height:1.4;text-align:left}
+input[type=date]::-webkit-date-and-time-value{text-align:left;min-height:1.4em}
+input[type=date]::-webkit-datetime-edit{padding:0}
+.card{min-width:0}
 .hl,.hr{display:contents}
 #vWrite{max-width:640px;margin:0 auto}
 @media (min-width:900px){
@@ -222,9 +225,11 @@ main{max-width:1040px}
 <div class="phase" id="ph"></div>
 <label for="w">當天天氣</label>
 <div class="row" style="margin:4px 0 12px;align-items:center">
-<input type="text" id="city" placeholder="城市（選填）" style="margin:0;flex:1;min-width:0">
+<input type="text" id="city" placeholder="城市" style="margin:0;flex:1;min-width:0">
 <input type="text" id="w" placeholder="例如：多雲 18–23°C" style="margin:0;flex:2;min-width:0">
+<button class="btn ghost" id="wb" type="button">取得</button>
 </div>
+<div class="sub" id="wst" style="margin:-6px 0 10px"></div>
 <label>此刻的心情（可複選）</label>
 <div class="chips" id="emos"></div>
 <div id="cep" class="hidden" style="margin:-2px 0 14px;padding:12px;border:1px dashed var(--line);border-radius:14px">
@@ -397,6 +402,20 @@ assets={
 };
 sample=true;
 dbP=Promise.resolve(null);
+var WMO={0:"晴朗",1:"大致晴朗",2:"多雲",3:"陰天",45:"有霧",48:"霧淞",51:"毛毛雨",53:"毛毛雨",55:"毛毛雨",56:"凍毛毛雨",57:"凍毛毛雨",61:"小雨",63:"中雨",65:"大雨",66:"凍雨",67:"凍雨",71:"小雪",73:"中雪",75:"大雪",77:"雪粒",80:"陣雨",81:"陣雨",82:"強陣雨",85:"陣雪",86:"強陣雪",95:"雷雨",96:"雷雨夾冰雹",99:"雷雨夾冰雹"};
+async function getWeather(city,ds){
+  var c2=city.replace(/^.*[市縣]/,""),c3=c2.replace(/[區市縣鄉鎮]$/,""),names=[city,c2,c3].filter(function(x,i,a){return x&&a.indexOf(x)===i}),p=null;
+  for(var i=0;i<names.length&&!p;i++){
+    var g=await(await fetch("https://geocoding-api.open-meteo.com/v1/search?name="+encodeURIComponent(names[i])+"&count=1&language=zh&format=json")).json();
+    if(g.results&&g.results.length)p=g.results[0];
+  }
+  if(!p)return{summary:null};
+  var old=(Date.now()-Date.parse(ds))/864e5>60;
+  var u=(old?"https://archive-api.open-meteo.com/v1/archive":"https://api.open-meteo.com/v1/forecast")+"?latitude="+p.latitude+"&longitude="+p.longitude+"&start_date="+ds+"&end_date="+ds+"&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto";
+  var w=await(await fetch(u)).json();
+  if(!w.daily||!w.daily.time||!w.daily.time.length||w.daily.weather_code[0]==null)return{summary:null};
+  return{summary:WMO[w.daily.weather_code[0]]||"天氣",low:Math.round(w.daily.temperature_2m_min[0]),high:Math.round(w.daily.temperature_2m_max[0])};
+}
 function needBk(){var l=ls("md-lastbk");return !l||(Date.now()-Date.parse(l))/864e5>14}
 var BK={file:null,txt:"",mj:"",name:"",ts:0},rmNote="";
 async function buildBackup(){
@@ -453,7 +472,7 @@ async function importFile(){
     mm.textContent="備份裡有 "+arr.length+" 篇日記，新增 "+n+" 篇（其餘本來就在這台裝置），目標新增 "+gn+" 個。";
   }catch(e){mm.textContent="這不是月光日記的備份檔"}
 }
-$("addp").classList.remove("hidden");
+$("addp").classList.remove("hidden");$("wb").classList.remove("hidden");
 $("rs").onclick=function(){$("rf").click()};
 $("rtb").onclick=function(){$("rt").classList.toggle("hidden")};
 $("rf").onchange=async function(){
@@ -690,9 +709,22 @@ $("settings").onclick=async function(ev){
     }catch(e){$("kmsg").textContent="更新失敗，請再試一次"}
   }
 };
-/* ---- weather (manual) ---- */
-$("city").value=ls("md-city")||"";
-$("city").oninput=function(){ls("md-city",this.value.trim())};
+/* ---- weather ---- */
+$("city").value=ls("md-city")||"新北市板橋區";
+$("wb").onclick=async function(){
+  var city=$("city").value.trim(),ds=d.value||today();
+  if(!sample||!city){$("wst").textContent="請先輸入城市";return}
+  ls("md-city",city);$("wb").disabled=true;$("wst").textContent="查詢中……";
+  try{
+    var r=await getWeather(city,ds);
+    if(r&&r.summary){
+      var t=String(r.summary);
+      if(typeof r.low==="number"&&typeof r.high==="number")t+=" "+r.low+"–"+r.high+"°C";
+      $("w").value=t;$("wst").textContent="";
+    }else $("wst").textContent="查不到這天的天氣，可以自己輸入";
+  }catch(e){$("wst").textContent=(e&&e.code==="not_granted")?"沒有取得查詢權限，可以自己輸入":"暫時查不到，可以自己輸入"}
+  $("wb").disabled=false;
+};
 /* ---- form ---- */
 var d=$("d");d.value=today();
 function showPhase(){var m=phase(d.value||today());$("ph").innerHTML=moonSVG(m[2],22)+" 這天是「"+m[1]+"」"}
@@ -735,7 +767,7 @@ function thumbs(){
   $("thumbs").innerHTML=cur.map(function(id){return '<div><img data-pid="'+esc(id)+'" alt=""><button data-id="'+esc(id)+'" title="移除">×</button></div>'}).join("");hydrate($("thumbs"));
 }
 $("thumbs").onclick=function(e){var b=e.target.closest("button");if(!b)return;cur=cur.filter(function(x){return x!==b.dataset.id});thumbs()};
-function resetForm(){editing=null;orig=[];cur=[];d.value=today();showPhase();$("t").value="";$("c").value="";$("w").value="";setEmos([]);$("wp").textContent=PR[pidx(today())];thumbs();$("s").textContent="收進月光裡";$("cx").classList.add("hidden");$("pst").textContent=""}
+function resetForm(){editing=null;orig=[];cur=[];d.value=today();showPhase();$("t").value="";$("c").value="";$("w").value="";$("wst").textContent="";setEmos([]);$("wp").textContent=PR[pidx(today())];thumbs();$("s").textContent="收進月光裡";$("cx").classList.add("hidden");$("pst").textContent=""}
 $("cx").onclick=function(){resetForm();showView("home")};
 $("back").onclick=$("cx").onclick;
 $("plus").onclick=function(){resetForm();d.value=selDate||today();showPhase();$("wp").textContent=PR[pidx(d.value)];showView("write")};
